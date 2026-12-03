@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JaqueMate AI — Sistema Inteligente de Ajedrez</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>JaqueMate AI</h1>
+      <span class="tag">Motor Adaptativo + Dataset</span>
+    </div>
+    <div class="header-actions">
+      <div class="user-pill">
+        <span id="db-status-dot" class="db-dot" title="Estado de conexión"></span>
+        <span>Usuario: <strong id="header-username">jugador_demo</strong></span>
+        <button id="btn-auth-modal" style="padding:2px 6px; font-size:0.68rem;">Sesión</button>
+      </div>
+      <a id="link-tests" href="tests.html" target="_blank" class="header-link" title="Pruebas del sistema">Pruebas</a>
+      <button id="btn-xampp-modal" title="Ver script SQL y PHP para XAMPP">XAMPP / MySQL</button>
+      <button id="btn-show-last-toast" title="Mostrar último mensaje">Mensaje</button>
+      <button id="btn-hint" title="Sugerencia del motor">Pista</button>
+      <button id="btn-undo" title="Deshacer turno">Deshacer</button>
+      <button id="btn-new-game" class="btn-primary">Nueva Partida</button>
+    </div>
+  </header>
+
+  <!-- Notificación compacta: solo insulto o halago -->
+  <div id="ai-toast" class="ai-toast info" role="status" aria-live="polite">
+    <div class="toast-top">
+      <span id="toast-badge" class="toast-badge">Asistente</span>
+      <button id="toast-close" class="toast-close" title="Cerrar">x</button>
+    </div>
+    <div id="toast-message" class="toast-message">Mueve una pieza para iniciar la partida.</div>
+    <div id="toast-detail" class="toast-detail" style="display:none;"></div>
+    <div id="toast-tip" class="toast-tip" style="display:none;"></div>
+  </div>
+
+  <main class="main-layout">
+    <!-- Tablero maximizado -->
+    <section class="board-section">
+      <div class="status-bar">
+        <div class="turn-indicator">
+          <span id="turn-dot" class="turn-dot" style="background:#fff;"></span>
+          <span id="status-text">Turno: Blancas (Tú) | 00:00</span>
+        </div>
+        <div id="eval-summary" style="font-size:0.73rem; color:#475569; font-weight:600;">
+          Eval: 0.0 | Estilo: Equilibrado
+        </div>
+      </div>
+
+      <div class="captured-bar">
+        <div class="cap-group">
+          <strong style="color:#475569;">Capturas IA:</strong>
+          <span id="cap-by-ai" class="cap-mini-svg"></span>
+          <span id="mat-adv-ai" class="mat-badge" style="display:none;"></span>
+        </div>
+        <div class="cap-group">
+          <strong style="color:#475569;">Tus Capturas:</strong>
+          <span id="cap-by-player" class="cap-mini-svg"></span>
+          <span id="mat-adv-player" class="mat-badge" style="display:none;"></span>
+        </div>
+      </div>
+
+      <div id="threat-bar" class="threat-bar" style="display:none;"></div>
+
+      <div class="board-wrapper">
+        <div id="chess-board" class="chess-board"></div>
+      </div>
+    </section>
+
+    <!-- Panel lateral compacto -->
+    <aside class="side-panel">
+      <div class="panel-section">
+        <h2>Configuración</h2>
+        <div class="config-grid">
+          <div class="config-item">
+            <label for="select-color">Color:</label>
+            <select id="select-color">
+              <option value="w" selected>Blancas</option>
+              <option value="b">Negras</option>
+            </select>
+          </div>
+          <div class="config-item">
+            <label for="select-difficulty">Nivel IA:</label>
+            <select id="select-difficulty">
+              <option value="1">Principiante</option>
+              <option value="2" selected>Adaptativo</option>
+              <option value="3">Avanzado (Genético)</option>
+            </select>
+          </div>
+          <div class="config-item full">
+            <label for="select-tone">Personalidad:</label>
+            <select id="select-tone">
+              <option value="sarcastic" selected>Sarcástico e Irónico</option>
+              <option value="friendly">Amigable y Elogioso</option>
+              <option value="neutral">Técnico / Neutral</option>
+              <option value="off">Silenciado</option>
+            </select>
+          </div>
+          <div class="config-item full">
+            <label for="select-engine">Motor de análisis:</label>
+            <select id="select-engine">
+              <option value="internal" selected>Motor interno (siempre disponible)</option>
+              <option value="stockfish">Stockfish (requiere js/stockfish.js)</option>
+            </select>
+          </div>
+          <div class="config-item full">
+            <label for="select-opening">Modo Práctica / Apertura:</label>
+            <select id="select-opening">
+              <option value="free" selected>Partida Libre</option>
+              <option value="italiana">Apertura Italiana (1.e4 e5 2.Cf3)</option>
+              <option value="gambito">Gambito de Dama (1.d4 d5 2.c4)</option>
+              <option value="siciliana">Defensa Siciliana (1.e4 c5)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-moves">Jugadas</button>
+        <button class="tab-btn" data-tab="tab-stats">Perfil</button>
+        <button class="tab-btn" data-tab="tab-history">Historial</button>
+        <button class="tab-btn" data-tab="tab-dataset">Dataset</button>
+      </div>
+
+      <!-- Tab 1: Jugadas -->
+      <div id="tab-moves" class="tab-content active">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+          <span style="font-size:0.69rem; color:#64748b;">Registro en curso</span>
+          <button id="btn-resign" class="btn-danger" style="padding:2px 6px; font-size:0.67rem;">Rendirse</button>
+        </div>
+        <table class="moves-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Blancas</th>
+              <th>Negras</th>
+            </tr>
+          </thead>
+          <tbody id="moves-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab 2: Perfil adaptativo -->
+      <div id="tab-stats" class="tab-content">
+        <div class="style-banner">
+          <strong>Estilo detectado:</strong> <span id="playstyle-badge">Equilibrado</span><br/>
+          <span id="style-description-text" style="font-size:0.68rem;">La IA ajusta su estrategia según tus movimientos.</span>
+        </div>
+
+        <div class="stat-cards">
+          <div class="stat-box">
+            <div class="val" id="stat-games">0</div>
+            <div class="lbl">Partidas</div>
+          </div>
+          <div class="stat-box">
+            <div class="val" id="stat-accuracy">100%</div>
+            <div class="lbl">Precisión</div>
+          </div>
+          <div class="stat-box">
+            <div class="val" id="stat-good">0</div>
+            <div class="lbl">Aciertos</div>
+          </div>
+          <div class="stat-box">
+            <div class="val" id="stat-blunders">0</div>
+            <div class="lbl">Graves</div>
+          </div>
+        </div>
+
+        <h3 style="font-size:0.72rem; color:#1e3a5f; margin-bottom:4px;">Algoritmo Genético:</h3>
+        <div id="genetic-info" class="genetic-info"></div>
+        <button id="btn-evolve" class="btn-primary" style="width:100%; margin-bottom:6px; padding:3px;">Evolucionar IA</button>
+        <div id="engine-info" class="engine-info"></div>
+
+        <h3 style="font-size:0.72rem; color:#1e3a5f; margin-bottom:4px;">Pesos de evaluación en uso:</h3>
+        <div id="genetic-weights-box" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:4px; padding:6px; margin-bottom:7px;"></div>
+
+        <h3 style="font-size:0.72rem; color:#1e3a5f; margin-bottom:4px;">Patrones Detectados:</h3>
+        <div id="patterns-list"></div>
+      </div>
+
+      <!-- Tab 3: Historial de partidas -->
+      <div id="tab-history" class="tab-content">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+          <span id="history-count-label" style="font-size:0.69rem; color:#64748b;">0 partida(s)</span>
+          <button id="btn-clear-history" class="btn-danger" style="padding:2px 6px; font-size:0.67rem;">Borrar todo</button>
+        </div>
+        <div id="history-list"></div>
+      </div>
+
+      <!-- Tab 4: Dataset de Entrenamiento y Evaluación -->
+      <div id="tab-dataset" class="tab-content">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:0.69rem; color:#64748b;">Dataset Táctico (JSON/CSV)</span>
+          <button id="btn-export-dataset" class="btn-primary" style="padding:2px 6px; font-size:0.67rem;">Exportar CSV</button>
+        </div>
+        <p style="font-size:0.69rem; color:#475569; margin-bottom:6px; line-height:1.3;">
+          Dataset de aperturas, patrones tácticos y registro generado por tus partidas para entrenar y evaluar el algoritmo genético.
+        </p>
+        <div id="dataset-list"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal Promoción -->
+  <div id="promo-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3>Promoción de Peón</h3>
+      <p>Selecciona la pieza para coronar:</p>
+      <div id="promo-choices" class="promo-choices"></div>
+    </div>
+  </div>
+
+  <!-- Modal Fin de Partida -->
+  <div id="gameover-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 id="gameover-title">Fin de la Partida</h3>
+      <p id="gameover-msg"></p>
+      <div id="gameover-advice" class="gameover-advice"></div>
+      <div id="gameover-summary" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:4px; padding:8px; font-size:0.76rem; text-align:left; margin-bottom:10px; line-height:1.45;"></div>
+      <button id="btn-modal-new" class="btn-primary">Jugar Otra Partida</button>
+    </div>
+  </div>
+
+  <!-- Modal Inicio de Sesión / Registro -->
+  <div id="auth-modal" class="modal-backdrop">
+    <div class="modal-box" style="text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0;">Cuenta de Usuario</h3>
+        <button id="btn-close-auth" style="padding:2px 7px;">x</button>
+      </div>
+      <p id="auth-current-info" style="font-size:0.74rem; margin-bottom:8px;"></p>
+
+      <div style="display:flex; gap:6px; margin-bottom:9px;">
+        <button id="auth-mode-login" class="btn-primary" style="flex:1;">Iniciar Sesión</button>
+        <button id="auth-mode-register" style="flex:1;">Registrar Cuenta</button>
+      </div>
+
+      <form id="auth-form">
+        <div class="form-group">
+          <label for="auth-username">Usuario:</label>
+          <input type="text" id="auth-username" placeholder="Ej. diego_cantu" required />
+        </div>
+        <div class="form-group">
+          <label for="auth-password">Contraseña:</label>
+          <input type="password" id="auth-password" placeholder="••••••" required />
+        </div>
+        <button type="submit" id="auth-submit-btn" class="btn-primary" style="width:100%; padding:6px;">Iniciar Sesión</button>
+      </form>
+      <button id="btn-logout" type="button" style="width:100%; margin-top:6px; padding:5px;">Cerrar sesión (volver a jugador_demo)</button>
+
+      <div style="margin-top:9px; border-top:1px solid #e2e8f0; padding-top:7px;">
+        <div style="font-size:0.69rem; font-weight:700; color:#475569; margin-bottom:4px;">Usuarios registrados:</div>
+        <div id="registered-users-list" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Configuración XAMPP / MySQL / PHP -->
+  <div id="xampp-modal" class="modal-backdrop">
+    <div class="modal-box" style="width:480px; text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <h3 style="margin:0;">Conexión XAMPP (MySQL + PHP API)</h3>
+        <button id="btn-close-xampp" style="padding:2px 7px;">x</button>
+      </div>
+      <p style="font-size:0.74rem; margin-bottom:6px;">
+        Este sistema intenta conectarse automáticamente a <strong>http://localhost/jaquemate_ai/api.php</strong>. Si XAMPP está apagado, guarda todo localmente sin interrupciones.
+      </p>
+      <div class="form-group">
+        <label for="xampp-api-url">URL del Endpoint PHP en XAMPP:</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="xampp-api-url" value="http://localhost/jaquemate_ai/api.php" />
+          <button id="btn-test-xampp" class="btn-primary">Probar</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:6px; margin-bottom:6px;">
+        <button id="btn-copy-sql" style="flex:1;">Copiar Script SQL (database.sql)</button>
+        <button id="btn-copy-php" style="flex:1;">Copiar Backend PHP (api.php)</button>
+      </div>
+
+      <div id="xampp-code-preview" class="code-box"></div>
+      <div style="text-align:right;">
+        <button id="btn-close-xampp-bottom" class="btn-primary">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ver Partida Guardada -->
+  <div id="replay-modal" class="modal-backdrop">
+    <div class="modal-box" style="width:430px; text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <h3 id="replay-title" style="margin:0;">Detalle de Partida</h3>
+        <button id="btn-close-replay" style="padding:2px 7px;">x</button>
+      </div>
+      <p id="replay-meta" style="font-size:0.74rem; margin-bottom:6px;"></p>
+      <div style="display:flex; justify-content:space-between; align-items:center; background:#eff6ff; border:1px solid #bfdbfe; border-radius:4px; padding:5px 8px; margin-bottom:6px; font-size:0.73rem;">
+        <span id="replay-step-label" style="font-weight:700; color:#1e3a8a;">Jugada 0 / 0</span>
+        <div style="display:flex; gap:5px;">
+          <button id="btn-replay-prev" style="padding:2px 8px;">&lt; Anterior</button>
+          <button id="btn-replay-next" class="btn-primary" style="padding:2px 8px;">Siguiente &gt;</button>
+        </div>
+      </div>
+      <div id="replay-moves-container" class="replay-moves-box"></div>
+      <div style="text-align:right;">
+        <button id="btn-close-replay-bottom" class="btn-primary">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Mensajes Generales -->
+  <div id="msg-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 id="msg-modal-title">Aviso</h3>
+      <p id="msg-modal-body"></p>
+      <div id="msg-modal-actions" style="display:flex; justify-content:center; gap:8px;"></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>JaqueMate AI — Arquitectura por Capas + Dataset Táctico + Conector XAMPP/MySQL</span>
+    <span>Diego Valentín Cantú Granados | 5A | 24271</span>
+  </footer>
+
+  <!-- ORDEN DE CARGA IMPORTANTE (cada archivo depende de los anteriores) -->
+  <script src="js/database.js"></script>
+  <script src="js/chessEngine.js"></script>
+  <script src="js/aiGenetic.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
